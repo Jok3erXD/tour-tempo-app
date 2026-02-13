@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Tour Tempo Pro Clone</title>
+    <style>
+        body {
+            background-color: #000000; color: #ffffff;
+            font-family: -apple-system, system-ui, sans-serif;
+            margin: 0; padding: 20px; display: flex; flex-direction: column; 
+            align-items: center; height: 100vh; box-sizing: border-box;
+            user-select: none; -webkit-user-select: none; transition: background-color 0.05s;
+        }
+        .status-bar { width: 100%; display: flex; justify-content: space-between; font-size: 10px; color: #444; margin-bottom: 15px; }
+        
+        /* Buttons & Tabs */
+        .tab-group { display: flex; width: 100%; max-width: 400px; background: #111; border-radius: 12px; margin-bottom: 12px; padding: 5px; }
+        .tab { flex: 1; padding: 14px; text-align: center; border-radius: 8px; font-weight: bold; cursor: pointer; font-size: 15px; }
+        .tab.active { background: #4A90E2; color: white; }
+        .tab.disabled { color: #333; cursor: default; }
+
+        .visual-toggle {
+            margin: 15px 0; display: flex; align-items: center; gap: 10px;
+            font-size: 14px; color: #888; cursor: pointer;
+        }
+        .toggle-dot { width: 14px; height: 14px; border-radius: 50%; background: #333; border: 1px solid #555; }
+        .toggle-dot.active { background: #4AE24A; box-shadow: 0 0 10px #4AE24A; }
+
+        /* Tempo Grid */
+        .tempo-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; width: 100%; max-width: 380px; margin-top: 10px;}
+        .circle-btn {
+            aspect-ratio: 1; border-radius: 50%; border: 2px solid #333;
+            display: flex; align-items: center; justify-content: center;
+            font-size: 16px; font-weight: bold; cursor: pointer; color: #888;
+        }
+        .circle-btn.active { border-color: #4A90E2; color: white; background: rgba(74, 144, 226, 0.1); box-shadow: 0 0 15px rgba(74,144,226,0.2); }
+
+        /* Massive Start/Stop Button */
+        .play-section { margin-top: auto; margin-bottom: 50px; text-align: center; width: 100%; }
+        .play-btn {
+            width: 140px; height: 140px; border-radius: 50%; background: #4A90E2;
+            border: none; color: white; font-weight: bold; font-size: 22px; cursor: pointer;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.5); active: transform: scale(0.95);
+        }
+        .play-btn.playing { background: #ff3b30; }
+        
+        /* Flash FX */
+        body.flash-1 { background-color: #1a1a1a; }
+        body.flash-2 { background-color: #333333; }
+        body.flash-3 { background-color: #4A90E2; }
+    </style>
+</head>
+<body>
+
+    <div class="status-bar">
+        <span>GOLF TEMPO PRO</span>
+        <span id="wakeStatus">WAKE LOCK: OFF</span>
+    </div>
+
+    <div class="tab-group">
+        <div class="tab active" id="modeLong" onclick="setMode('long')">Long Game</div>
+        <div class="tab" id="modeShort" onclick="setMode('short')">Short Game</div>
+    </div>
+
+    <div class="tab-group" style="max-width: 240px;">
+        <div class="tab active">Tones</div>
+        <div class="tab disabled">Voice</div>
+    </div>
+
+    <div class="visual-toggle" onclick="toggleVisuals()">
+        <div class="toggle-dot" id="visualDot"></div>
+        <span>Visuelle Unterstützung (Flash)</span>
+    </div>
+
+    <div class="tempo-grid" id="tempoGrid"></div>
+
+    <div class="play-section">
+        <button class="play-btn" id="mainBtn" onclick="togglePlay()">START</button>
+    </div>
+
+    <script>
+        let audioCtx;
+        let isPlaying = false;
+        let nextTime = 0;
+        let timerId;
+        let mode = 'long';
+        let useVisuals = false;
+        let selectedTempo = { b: 24, d: 8 };
+        let wakeLock = null;
+
+        const config = {
+            long: [{b:18, d:6}, {b:21, d:7}, {b:24, d:8}, {b:27, d:9}, {b:30, d:10}],
+            short: [{b:14, d:7}, {b:16, d:8}, {b:18, d:9}, {b:20, d:10}, {b:22, d:11}]
+        };
+
+        function toggleVisuals() {
+            useVisuals = !useVisuals;
+            document.getElementById('visualDot').className = useVisuals ? 'toggle-dot active' : 'toggle-dot';
+        }
+
+        function setMode(m) {
+            mode = m;
+            document.getElementById('modeLong').className = m === 'long' ? 'tab active' : 'tab';
+            document.getElementById('modeShort').className = m === 'short' ? 'tab active' : 'tab';
+            selectedTempo = config[m][2] || config[m][1]; 
+            renderGrid();
+        }
+
+        function renderGrid() {
+            const grid = document.getElementById('tempoGrid');
+            grid.innerHTML = '';
+            config[mode].forEach(t => {
+                const btn = document.createElement('div');
+                btn.className = `circle-btn ${t.b === selectedTempo.b ? 'active' : ''}`;
+                btn.innerText = `${t.b}/${t.d}`;
+                btn.onclick = () => { selectedTempo = t; renderGrid(); };
+                grid.appendChild(btn);
+            });
+        }
+
+        async function toggleWakeLock(on) {
+            if (on && 'wakeLock' in navigator) {
+                try { 
+                    wakeLock = await navigator.wakeLock.request('screen');
+                    document.getElementById('wakeStatus').innerText = "WAKE LOCK: ON";
+                    document.getElementById('wakeStatus').style.color = "#4AE24A";
+                } catch(e) {}
+            } else if (wakeLock) {
+                wakeLock.release(); wakeLock = null;
+                document.getElementById('wakeStatus').innerText = "WAKE LOCK: OFF";
+                document.getElementById('wakeStatus').style.color = "#444";
+            }
+        }
+
+        function createClick(time, freq, flashClass, isImpact = false) {
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.frequency.setValueAtTime(freq, time);
+            
+            gain.gain.setValueAtTime(isImpact ? 0.6 : 0.4, time);
+            gain.gain.exponentialRampToValueAtTime(0.01, time + (isImpact ? 0.12 : 0.08));
+            
+            osc.connect(gain); gain.connect(audioCtx.destination);
+            osc.start(time); osc.stop(time + (isImpact ? 0.12 : 0.08));
+
+            if (useVisuals) {
+                const delay = (time - audioCtx.currentTime) * 1000;
+                setTimeout(() => {
+                    document.body.classList.add(flashClass);
+                    setTimeout(() => document.body.classList.remove(flashClass), 60);
+                }, delay);
+            }
+        }
+
+        function scheduler() {
+            while (nextTime < audioCtx.currentTime + 0.1) {
+                const step = 1/30; // Exakter Tour-Tempo Frame-Schritt
+                createClick(nextTime, 1000, 'flash-1'); // Takeaway (Hoher Klick)
+                createClick(nextTime + (selectedTempo.b * step), 1000, 'flash-2'); // Top
+                createClick(nextTime + ((selectedTempo.b + selectedTempo.d) * step), 500, 'flash-3', true); // Impact (Tiefer & Lauter)
+                nextTime += 3.0; // 3 Sek Pause für Konzentration
+            }
+            timerId = setTimeout(scheduler, 25);
+        }
+
+        function togglePlay() {
+            if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            if (audioCtx.state === 'suspended') audioCtx.resume();
+            isPlaying = !isPlaying;
+            const btn = document.getElementById('mainBtn');
+            if (isPlaying) {
+                btn.innerText = 'STOP'; btn.classList.add('playing');
+                nextTime = audioCtx.currentTime + 0.1;
+                scheduler(); toggleWakeLock(true);
+            } else {
+                btn.innerText = 'START'; btn.classList.remove('playing');
+                clearTimeout(timerId); toggleWakeLock(false);
+            }
+        }
+        renderGrid();
+    </script>
+</body>
+</html>
